@@ -308,14 +308,15 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .chip.spec-open.active{background:var(--open-bar);border-color:var(--open-bar);color:var(--text)}
 .filter-sep{width:1px;height:18px;background:var(--border)}
 .since-select{font-family:var(--font-body);font-size:12px;font-weight:500;padding:3px 24px 3px 8px;border-radius:100px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238FA0C0' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
-.table-wrap{overflow-x:auto}
+.table-wrap{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.table-wrap::-webkit-scrollbar{height:6px}.table-wrap::-webkit-scrollbar-track{background:var(--surface-alt)}.table-wrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 thead{position:sticky;top:48px;z-index:5;background:var(--surface-alt)}
 th{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--text-muted)}
 th .sort-indicator{margin-left:4px;opacity:.5}
 col.col-status{width:5px}col.col-id{width:88px}col.col-summary{width:auto}col.col-comp{width:180px}col.col-spec{width:140px}col.col-specdate{width:82px}col.col-type{width:90px}col.col-pri{width:56px}col.col-updated{width:90px}
-td{padding:0 12px;height:var(--row-h);vertical-align:middle;border-bottom:1px solid var(--border-light);color:var(--text)}
+td{padding:8px 12px;height:var(--row-h);vertical-align:middle;border-bottom:1px solid var(--border-light);color:var(--text)}
 td.status-bar{padding:0;width:5px}
 .status-stripe{display:block;width:4px;height:var(--row-h)}
 tr.status-merged .status-stripe{background:var(--merged-bar)}
@@ -327,8 +328,10 @@ tr:nth-child(even) td{background:color-mix(in srgb,var(--surface-alt) 40%,transp
 tr:nth-child(even):hover td{background:var(--surface-alt)}
 .bug-id{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--accent)}
 .summary-cell{max-width:0;overflow:hidden}
-.summary-inner{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.summary-inner{overflow:hidden}
 .summary-inner a{color:var(--text);font-weight:500}.summary-inner a:hover{color:var(--accent);text-decoration:underline}
+.label-tag{display:inline-block;font-size:10px;font-weight:500;padding:1px 7px;border-radius:100px;margin-top:4px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);cursor:pointer;user-select:none}
+.label-tag:hover,.label-tag.active{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
 .comp-badge{font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
 .spec-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:4px;white-space:nowrap;letter-spacing:.02em}
 .spec-badge a{color:inherit}.spec-badge a:hover{text-decoration:underline}
@@ -349,10 +352,13 @@ col.col-note{width:40px}
 .note-btn{background:none;border:none;cursor:pointer;padding:4px;border-radius:4px;color:var(--text-faint);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;margin:auto}
 .note-btn:hover,.note-btn:focus{color:var(--accent);background:var(--accent-dim);outline:none}
 .note-btn.has-note{color:var(--accent)}
-.note-popup{position:fixed;z-index:200;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 4px 24px rgba(0,0,0,.2);padding:14px;width:320px;top:50%;left:50%;transform:translate(-50%,-50%)}
-.note-popup h4{font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px}
-.note-bug-title{font-size:11px;color:var(--text-faint);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note-popup textarea{width:100%;min-height:80px;font-family:var(--font-body);font-size:13px;border:1px solid var(--border);border-radius:4px;padding:6px 8px;background:var(--surface-alt);color:var(--text);resize:vertical;outline:none;box-sizing:border-box}
+.note-popup{position:fixed;z-index:200;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 4px 24px rgba(0,0,0,.2);padding:16px;width:360px;top:50%;left:50%;transform:translate(-50%,-50%)}
+.note-popup h4{font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:4px}
+.note-bug-title{font-size:11px;color:var(--text-faint);margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-field-label{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--text-muted);margin:10px 0 4px}
+.note-popup input[type=text],.note-popup select{width:100%;font-family:var(--font-body);font-size:13px;border:1px solid var(--border);border-radius:4px;padding:5px 8px;background:var(--surface-alt);color:var(--text);outline:none;box-sizing:border-box}
+.note-popup input[type=text]:focus,.note-popup select:focus{border-color:var(--accent)}
+.note-popup textarea{width:100%;min-height:70px;font-family:var(--font-body);font-size:13px;border:1px solid var(--border);border-radius:4px;padding:6px 8px;background:var(--surface-alt);color:var(--text);resize:vertical;outline:none;box-sizing:border-box}
 .note-popup textarea:focus{border-color:var(--accent)}
 .note-popup-footer{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
 .note-overlay{position:fixed;inset:0;z-index:199}
@@ -402,6 +408,12 @@ col.col-note{width:40px}
     <span class="filter-label">Contributor</span>
     <button class="chip" id="grabFilterBtn">Up for grabs</button>
     <button class="chip" id="notesFilterBtn">With notes</button>
+  </div>
+  <div class="filter-sep" id="labelFilterSep" hidden></div>
+  <div class="filter-group" id="labelFilterGroup" hidden>
+    <span class="filter-label">Label</span>
+    <span id="activeLabelChip" class="label-tag active"></span>
+    <button class="chip" id="clearLabelBtn" style="font-size:11px">✕ All</button>
   </div>
   <div class="filter-sep"></div>
   <div class="filter-group" id="compFilterGroup">
@@ -471,6 +483,7 @@ let activeSince = '';
 let hideShipped = true;
 let showGrabOnly = false;
 let showNotesOnly = false;
+let activeLabel = '';
 let sortCol = '_specStatus';
 let sortDir = -1; // -1 = desc (best first)
 
@@ -503,8 +516,19 @@ function typeBadge(b) {
 }
 function priClass(p) { if(p==='P1')return 'p1'; if(p==='P2')return 'p2'; return ''; }
 
+// ── label (grouping) & grab override storage ──
+function labelKey(id) { return 'bugLabel_' + id; }
+function getLabel(id) { try { return localStorage.getItem(labelKey(id)) || ''; } catch(e) { return ''; } }
+function setLabel(id, v) { try { if (v) localStorage.setItem(labelKey(id), v); else localStorage.removeItem(labelKey(id)); } catch(e) {} }
+function grabOverrideKey(id) { return 'bugGrab_' + id; }
+function getGrabOverride(id) { try { return localStorage.getItem(grabOverrideKey(id)) || ''; } catch(e) { return ''; } }
+function setGrabOverride(id, v) { try { if (v) localStorage.setItem(grabOverrideKey(id), v); else localStorage.removeItem(grabOverrideKey(id)); } catch(e) {} }
+
 // ── grab detection ──
 function grabKind(b) {
+  const override = getGrabOverride(b.id);
+  if (override === 'yes') return 'manual';
+  if (override === 'no') return '';
   if (Array.isArray(b.keywords) && b.keywords.includes('good-first-bug')) return 'gfb';
   const specDone = b._specStatus === 'merged' || b._specStatus === 'closed' || b._specStatus === 'pr-closed';
   if (specDone && (b.assigned_to || '').includes('nobody')) return 'avail';
@@ -514,6 +538,7 @@ function grabBadge(b) {
   const g = grabKind(b);
   if (g === 'gfb') return \`<span class="grab-badge gfb" title="Marked good-first-bug in Bugzilla">Good first bug</span>\`;
   if (g === 'avail') return \`<span class="grab-badge avail" title="Spec done, unassigned — ready to grab">Up for grabs</span>\`;
+  if (g === 'manual') return \`<span class="grab-badge avail" title="Manually marked as Up for grabs">Up for grabs ✎</span>\`;
   return '';
 }
 
@@ -535,6 +560,20 @@ function noteKey(id) { return 'bugNote_' + id; }
 function getNote(id) { try { return localStorage.getItem(noteKey(id)) || ''; } catch(e) { return ''; } }
 function setNote(id, text) { try { if (text) localStorage.setItem(noteKey(id), text); else localStorage.removeItem(noteKey(id)); } catch(e) {} }
 
+function updateLabelFilterUI() {
+  const sep = document.getElementById('labelFilterSep');
+  const grp = document.getElementById('labelFilterGroup');
+  const chip = document.getElementById('activeLabelChip');
+  if (activeLabel) {
+    sep.hidden = false;
+    grp.hidden = false;
+    chip.textContent = activeLabel;
+  } else {
+    sep.hidden = true;
+    grp.hidden = true;
+  }
+}
+
 let notePopupBugId = null;
 function openNotePopup(bugId, summary) {
   closeNotePopup();
@@ -548,23 +587,38 @@ function openNotePopup(bugId, summary) {
   popup.id = 'notePopup';
   popup.innerHTML = \`<h4>Note — Bug \${bugId}</h4>
 <div class="note-bug-title">\${esc(summary)}</div>
+<label class="note-field-label" for="labelInput">Label (group)</label>
+<input type="text" id="labelInput" placeholder="e.g. HTML Patching" value="\${esc(getLabel(bugId))}">
+<label class="note-field-label" for="grabOverrideSelect">Up for grabs</label>
+<select id="grabOverrideSelect">
+  <option value="">Auto</option>
+  <option value="yes">Yes</option>
+  <option value="no">No</option>
+</select>
+<label class="note-field-label" for="noteText">Note</label>
 <textarea id="noteText" placeholder="Add your note here…">\${esc(getNote(bugId))}</textarea>
 <div class="note-popup-footer">
-  <button class="btn" id="noteClearBtn">Clear</button>
+  <button class="btn" id="noteClearBtn">Clear note</button>
   <button class="btn" id="noteSaveBtn" style="font-weight:600">Save</button>
 </div>\`;
   popup.onclick = e => e.stopPropagation();
   document.body.appendChild(overlay);
   document.body.appendChild(popup);
+  document.getElementById('grabOverrideSelect').value = getGrabOverride(bugId);
   document.getElementById('noteSaveBtn').onclick = saveNotePopup;
   document.getElementById('noteClearBtn').onclick = () => { document.getElementById('noteText').value = ''; saveNotePopup(); };
-  document.getElementById('noteText').focus();
+  document.getElementById('labelInput').focus();
 }
 function saveNotePopup() {
   if (notePopupBugId == null) return;
   const text = (document.getElementById('noteText')?.value || '').trim();
+  const label = (document.getElementById('labelInput')?.value || '').trim();
+  const grabOv = document.getElementById('grabOverrideSelect')?.value || '';
   setNote(notePopupBugId, text);
+  setLabel(notePopupBugId, label);
+  setGrabOverride(notePopupBugId, grabOv);
   closeNotePopup();
+  updateLabelFilterUI();
   render();
 }
 function closeNotePopup() {
@@ -594,6 +648,7 @@ function render() {
     if (hideShipped && isShippedNightly(b)) return false;
     if (showGrabOnly && !grabKind(b)) return false;
     if (showNotesOnly && !getNote(b.id)) return false;
+    if (activeLabel && getLabel(b.id) !== activeLabel) return false;
     return true;
   });
 
@@ -614,7 +669,7 @@ function render() {
     return \`<tr class="status-\${cls}">
       <td class="status-bar"><span class="status-stripe"></span></td>
       <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${grabBadge(b)}</td>
-      <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a></div></td>
+      <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a>\${getLabel(b.id) ? \`<span class="label-tag" data-labelval="\${esc(getLabel(b.id))}" title="Filter by this label">\${esc(getLabel(b.id))}</span>\` : ''}</div></td>
       <td><span class="comp-badge" title="\${esc(b.component)}">\${esc(b.component.replace(/^DOM: /,''))}</span></td>
       <td>\${specBadge(b)}</td>
       <td class="date-cell">\${specDateCell(b)}</td>
@@ -705,8 +760,22 @@ document.getElementById('notesFilterBtn').addEventListener('click', function() {
   render();
 });
 
-// ── note button delegation ──
+// ── label filter ──
+document.getElementById('clearLabelBtn').addEventListener('click', () => {
+  activeLabel = '';
+  updateLabelFilterUI();
+  render();
+});
+
+// ── note button + label chip delegation ──
 document.getElementById('bugBody').addEventListener('click', e => {
+  const chip = e.target.closest('.label-tag[data-labelval]');
+  if (chip) {
+    activeLabel = chip.dataset.labelval;
+    updateLabelFilterUI();
+    render();
+    return;
+  }
   const btn = e.target.closest('.note-btn');
   if (!btn) return;
   openNotePopup(Number(btn.dataset.bugid), btn.dataset.summary);
