@@ -221,7 +221,8 @@ async function checkGhLink(url) {
       ? (d.merged ? 'merged' : d.state === 'closed' ? 'pr-closed' : 'open')
       : (d.state === 'closed' ? 'closed' : 'open');
     const closedAt = isPr ? (d.merged_at || d.closed_at || '') : (d.closed_at || '');
-    return cache(url, { status, title: d.title || '', closedAt });
+    const updatedAt = d.updated_at || '';
+    return cache(url, { status, title: d.title || '', closedAt, updatedAt });
   } catch (e) {
     return cache(url, { status: 'error', title: '' });
   }
@@ -261,7 +262,9 @@ function generateHtml(bugs, updatedAt) {
     _specTitle: b._specTitle,
     _specUrl: b._specUrl,
     _specClosedAt: b._specClosedAt || '',
+    _specUpdatedAt: b._specUpdatedAt || '',
     _firefoxNightly: b._firefoxNightly || '',
+    keywords: Array.isArray(b.keywords) ? b.keywords : [],
   }))).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 
   return `<!DOCTYPE html>
@@ -339,6 +342,20 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
 .pri-cell{font-family:var(--font-mono);font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .pri-cell.p1{color:var(--accent);font-weight:600}.pri-cell.p2{color:var(--open-fg)}
 .date-cell{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.date-cell .activity{display:block;font-size:10px;color:var(--accent);opacity:.85}
+.grab-badge{display:inline-block;font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;letter-spacing:.03em}
+.grab-badge.gfb{background:#9333ea;color:#fff}.grab-badge.avail{background:#ea8c33;color:#fff}
+col.col-note{width:40px}
+.note-btn{background:none;border:none;cursor:pointer;padding:4px;border-radius:4px;color:var(--text-faint);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;margin:auto}
+.note-btn:hover,.note-btn:focus{color:var(--accent);background:var(--accent-dim);outline:none}
+.note-btn.has-note{color:var(--accent)}
+.note-popup{position:fixed;z-index:200;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 4px 24px rgba(0,0,0,.2);padding:14px;width:320px;top:50%;left:50%;transform:translate(-50%,-50%)}
+.note-popup h4{font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px}
+.note-bug-title{font-size:11px;color:var(--text-faint);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-popup textarea{width:100%;min-height:80px;font-family:var(--font-body);font-size:13px;border:1px solid var(--border);border-radius:4px;padding:6px 8px;background:var(--surface-alt);color:var(--text);resize:vertical;outline:none;box-sizing:border-box}
+.note-popup textarea:focus{border-color:var(--accent)}
+.note-popup-footer{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
+.note-overlay{position:fixed;inset:0;z-index:199}
 .empty-msg{padding:60px 28px;text-align:center;color:var(--text-muted)}
 .page-footer{padding:16px 28px;border-top:1px solid var(--border);font-size:12px;color:var(--text-faint)}
 .page-footer a{color:var(--text-muted)}.page-footer a:hover{color:var(--accent)}
@@ -381,6 +398,12 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
     <button class="chip active" id="hideShippedBtn">Hide shipped in Nightly</button>
   </div>
   <div class="filter-sep"></div>
+  <div class="filter-group">
+    <span class="filter-label">Contributor</span>
+    <button class="chip" id="grabFilterBtn">Up for grabs</button>
+    <button class="chip" id="notesFilterBtn">With notes</button>
+  </div>
+  <div class="filter-sep"></div>
   <div class="filter-group" id="compFilterGroup">
     <span class="filter-label">Component</span>
     <button class="chip active" data-comp="all">All</button>
@@ -405,7 +428,7 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
       <colgroup>
         <col class="col-status"><col class="col-id"><col class="col-summary">
         <col class="col-comp"><col class="col-spec"><col class="col-specdate">
-        <col class="col-type"><col class="col-pri"><col class="col-updated">
+        <col class="col-type"><col class="col-pri"><col class="col-updated"><col class="col-note">
       </colgroup>
       <thead>
         <tr>
@@ -418,6 +441,7 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
           <th>Type</th>
           <th class="sortable" data-col="priority">Pri <span class="sort-indicator"></span></th>
           <th class="sortable" data-col="last_change_time">Updated <span class="sort-indicator"></span></th>
+          <th title="Private notes (stored in your browser)">Notes</th>
         </tr>
       </thead>
       <tbody id="bugBody"></tbody>
@@ -445,6 +469,8 @@ const activeSpec = new Set(['merged','closed','pr-closed','open','none']);
 let activeComp = 'all';
 let activeSince = '';
 let hideShipped = true;
+let showGrabOnly = false;
+let showNotesOnly = false;
 let sortCol = '_specStatus';
 let sortDir = -1; // -1 = desc (best first)
 
@@ -477,6 +503,77 @@ function typeBadge(b) {
 }
 function priClass(p) { if(p==='P1')return 'p1'; if(p==='P2')return 'p2'; return ''; }
 
+// ── grab detection ──
+function grabKind(b) {
+  if (Array.isArray(b.keywords) && b.keywords.includes('good-first-bug')) return 'gfb';
+  const specDone = b._specStatus === 'merged' || b._specStatus === 'closed' || b._specStatus === 'pr-closed';
+  if (specDone && (b.assigned_to || '').includes('nobody')) return 'avail';
+  return '';
+}
+function grabBadge(b) {
+  const g = grabKind(b);
+  if (g === 'gfb') return \`<span class="grab-badge gfb" title="Marked good-first-bug in Bugzilla">Good first bug</span>\`;
+  if (g === 'avail') return \`<span class="grab-badge avail" title="Spec done, unassigned — ready to grab">Up for grabs</span>\`;
+  return '';
+}
+
+// ── spec date cell (closed + recent activity) ──
+function specDateCell(b) {
+  const closed = b._specClosedAt ? b._specClosedAt.slice(0,10) : '';
+  if (!closed) return '';
+  const updated = b._specUpdatedAt ? b._specUpdatedAt.slice(0,10) : '';
+  const showActivity = updated && updated > closed;
+  if (!showActivity) return closed;
+  const closedYear = closed.slice(0,4), updatedYear = updated.slice(0,4);
+  const stale = Number(updatedYear) - Number(closedYear) >= 1;
+  if (!stale) return closed;
+  return \`\${closed}<span class="activity" title="GitHub issue last active \${updated} — may reflect recent real-world impact">↻ \${updated}</span>\`;
+}
+
+// ── notes (localStorage) ──
+function noteKey(id) { return 'bugNote_' + id; }
+function getNote(id) { try { return localStorage.getItem(noteKey(id)) || ''; } catch(e) { return ''; } }
+function setNote(id, text) { try { if (text) localStorage.setItem(noteKey(id), text); else localStorage.removeItem(noteKey(id)); } catch(e) {} }
+
+let notePopupBugId = null;
+function openNotePopup(bugId, summary) {
+  closeNotePopup();
+  notePopupBugId = bugId;
+  const overlay = document.createElement('div');
+  overlay.className = 'note-overlay';
+  overlay.id = 'noteOverlay';
+  overlay.onclick = closeNotePopup;
+  const popup = document.createElement('div');
+  popup.className = 'note-popup';
+  popup.id = 'notePopup';
+  popup.innerHTML = \`<h4>Note — Bug \${bugId}</h4>
+<div class="note-bug-title">\${esc(summary)}</div>
+<textarea id="noteText" placeholder="Add your note here…">\${esc(getNote(bugId))}</textarea>
+<div class="note-popup-footer">
+  <button class="btn" id="noteClearBtn">Clear</button>
+  <button class="btn" id="noteSaveBtn" style="font-weight:600">Save</button>
+</div>\`;
+  popup.onclick = e => e.stopPropagation();
+  document.body.appendChild(overlay);
+  document.body.appendChild(popup);
+  document.getElementById('noteSaveBtn').onclick = saveNotePopup;
+  document.getElementById('noteClearBtn').onclick = () => { document.getElementById('noteText').value = ''; saveNotePopup(); };
+  document.getElementById('noteText').focus();
+}
+function saveNotePopup() {
+  if (notePopupBugId == null) return;
+  const text = (document.getElementById('noteText')?.value || '').trim();
+  setNote(notePopupBugId, text);
+  closeNotePopup();
+  render();
+}
+function closeNotePopup() {
+  document.getElementById('noteOverlay')?.remove();
+  document.getElementById('notePopup')?.remove();
+  notePopupBugId = null;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNotePopup(); });
+
 // ── components list ──
 const allComps = [...new Set(BUGS.map(b => b.component))].sort();
 const grp = document.getElementById('compFilterGroup');
@@ -495,6 +592,8 @@ function render() {
     if (activeComp !== 'all' && b.component !== activeComp) return false;
     if (sinceMs && new Date(b.creation_time).getTime() < sinceMs) return false;
     if (hideShipped && isShippedNightly(b)) return false;
+    if (showGrabOnly && !grabKind(b)) return false;
+    if (showNotesOnly && !getNote(b.id)) return false;
     return true;
   });
 
@@ -510,17 +609,19 @@ function render() {
   tbody.innerHTML = rows.map(b => {
     const cls = specClass(b);
     const updated = b.last_change_time ? b.last_change_time.slice(0,10) : '';
-    const specDate = b._specClosedAt ? b._specClosedAt.slice(0,10) : '';
+    const note = getNote(b.id);
+    const noteTitle = note ? esc(note.length > 80 ? note.slice(0,80) + '…' : note) : 'Add note';
     return \`<tr class="status-\${cls}">
       <td class="status-bar"><span class="status-stripe"></span></td>
-      <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}</td>
+      <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${grabBadge(b)}</td>
       <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a></div></td>
       <td><span class="comp-badge" title="\${esc(b.component)}">\${esc(b.component.replace(/^DOM: /,''))}</span></td>
       <td>\${specBadge(b)}</td>
-      <td class="date-cell">\${specDate}</td>
+      <td class="date-cell">\${specDateCell(b)}</td>
       <td>\${typeBadge(b)}</td>
       <td class="pri-cell \${priClass(b.priority)}">\${b.priority||'—'}</td>
       <td class="date-cell">\${updated}</td>
+      <td style="text-align:center"><button class="note-btn\${note?' has-note':''}" data-bugid="\${b.id}" data-summary="\${esc(b.summary)}" title="\${noteTitle}">\${note ? '✎' : '·'}</button></td>
     </tr>\`;
   }).join('');
 
@@ -590,6 +691,27 @@ document.getElementById('themeBtn').addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
 });
 
+// ── grab filter ──
+document.getElementById('grabFilterBtn').addEventListener('click', function() {
+  showGrabOnly = !showGrabOnly;
+  this.classList.toggle('active', showGrabOnly);
+  render();
+});
+
+// ── notes filter ──
+document.getElementById('notesFilterBtn').addEventListener('click', function() {
+  showNotesOnly = !showNotesOnly;
+  this.classList.toggle('active', showNotesOnly);
+  render();
+});
+
+// ── note button delegation ──
+document.getElementById('bugBody').addEventListener('click', e => {
+  const btn = e.target.closest('.note-btn');
+  if (!btn) return;
+  openNotePopup(Number(btn.dataset.bugid), btn.dataset.summary);
+});
+
 // ── CSV export ──
 document.getElementById('exportBtn').addEventListener('click', () => {
   const sinceMs = activeSince ? new Date(activeSince).getTime() : 0;
@@ -600,12 +722,13 @@ document.getElementById('exportBtn').addEventListener('click', () => {
     return true;
   });
   const q = v => '"' + String(v||'').replace(/"/g,'""') + '"';
-  const header = ['Bug ID','Summary','Component','Priority','Severity','Type','Spec status','Spec date','Spec URL','Firefox Nightly','Created','Last changed','Assigned to'];
+  const header = ['Bug ID','Summary','Component','Priority','Severity','Type','Spec status','Spec date','Spec last active','Spec URL','Firefox Nightly','Grab','Notes','Created','Last changed','Assigned to'];
   const csv = [header, ...visible.map(b => [
     b.id, q(b.summary), q(b.component), b.priority, b.severity,
-    b.type, b._specStatus, b._specClosedAt?.slice(0,10)||'', b._specUrl,
-    b._firefoxNightly, b.creation_time?.slice(0,10),
-    b.last_change_time?.slice(0,10), q(b.assigned_to),
+    b.type, b._specStatus, b._specClosedAt?.slice(0,10)||'',
+    b._specUpdatedAt?.slice(0,10)||'', b._specUrl,
+    b._firefoxNightly, grabKind(b), q(getNote(b.id)),
+    b.creation_time?.slice(0,10), b.last_change_time?.slice(0,10), q(b.assigned_to),
   ])].map(r => r.join(',')).join('\\r\\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
@@ -663,24 +786,27 @@ async function main() {
     link.ghStatus  = result.status;
     link.ghTitle   = result.title;
     link.closedAt  = result.closedAt;
+    link.updatedAt = result.updatedAt || '';
     log(`\r  ${++ghDone}/${allLinks.size} done`);
   });
   logln();
 
   // Annotate bugs
   for (const bug of rawBugs) {
-    bug._specStatus   = 'none';
-    bug._specTitle    = '';
-    bug._specUrl      = '';
-    bug._specClosedAt = '';
+    bug._specStatus    = 'none';
+    bug._specTitle     = '';
+    bug._specUrl       = '';
+    bug._specClosedAt  = '';
+    bug._specUpdatedAt = '';
     bug._firefoxNightly = bug.cf_status_firefox_nightly || '';
     for (const link of extractGhLinks(bug.see_also)) {
       const l = allLinks.get(link.url);
       if (l && rankStatus(l.ghStatus) > rankStatus(bug._specStatus)) {
-        bug._specStatus   = l.ghStatus;
-        bug._specTitle    = l.ghTitle;
-        bug._specUrl      = link.url;
-        bug._specClosedAt = l.closedAt || '';
+        bug._specStatus    = l.ghStatus;
+        bug._specTitle     = l.ghTitle;
+        bug._specUrl       = link.url;
+        bug._specClosedAt  = l.closedAt || '';
+        bug._specUpdatedAt = l.updatedAt || '';
       }
     }
   }
