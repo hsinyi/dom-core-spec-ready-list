@@ -313,16 +313,20 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .chip.spec-open.active{background:var(--open-bar);border-color:var(--open-bar);color:var(--text)}
 .filter-sep{width:1px;height:18px;background:var(--border)}
 .since-select{font-family:var(--font-body);font-size:12px;font-weight:500;padding:3px 24px 3px 8px;border-radius:100px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238FA0C0' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
-.table-wrap{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-.table-wrap::-webkit-scrollbar{height:6px}.table-wrap::-webkit-scrollbar-track{background:var(--surface-alt)}.table-wrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.table-wrap{overflow-x:auto;scrollbar-width:auto;scrollbar-color:var(--text-muted) var(--border-light)}
+.table-wrap::-webkit-scrollbar{height:10px}.table-wrap::-webkit-scrollbar-track{background:var(--border-light)}.table-wrap::-webkit-scrollbar-thumb{background:var(--text-muted);border-radius:5px;border:2px solid var(--border-light)}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 thead{position:sticky;top:48px;z-index:5;background:var(--surface-alt)}
 th{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--text-muted)}
 th .sort-indicator{margin-left:4px;opacity:.5}
-col.col-status{width:5px}col.col-id{width:88px}col.col-summary{width:auto}col.col-comp{width:180px}col.col-spec{width:140px}col.col-specdate{width:82px}col.col-type{width:90px}col.col-pri{width:56px}col.col-updated{width:90px}
+col.col-status{width:5px}col.col-id{width:140px}col.col-summary{width:auto}col.col-comp{width:140px}col.col-spec{width:140px}col.col-specdate{width:82px}col.col-pri{width:56px}col.col-updated{width:90px}
 td{padding:8px 12px;height:var(--row-h);vertical-align:middle;border-bottom:1px solid var(--border-light);color:var(--text)}
 td.status-bar{padding:0;width:5px}
+/* sticky left columns so bug ID stays visible while scrolling right */
+td.td-pin,th.th-pin{position:sticky;left:0;z-index:2}
+td.td-id,th.th-id{position:sticky;left:5px;z-index:2;background:inherit}
+thead th.th-pin,thead th.th-id{z-index:6;background:var(--surface-alt)}
 .status-stripe{display:block;width:4px;height:var(--row-h)}
 tr.status-merged .status-stripe{background:var(--merged-bar)}
 tr.status-closed .status-stripe{background:var(--closed-bar)}
@@ -477,17 +481,16 @@ col.col-note{width:40px}
       <colgroup>
         <col class="col-status"><col class="col-id"><col class="col-summary">
         <col class="col-comp"><col class="col-spec"><col class="col-specdate">
-        <col class="col-type"><col class="col-pri"><col class="col-updated"><col class="col-note">
+        <col class="col-pri"><col class="col-updated"><col class="col-note">
       </colgroup>
       <thead>
         <tr>
-          <th></th>
-          <th class="sortable" data-col="id">Bug <span class="sort-indicator"></span></th>
+          <th class="th-pin"></th>
+          <th class="th-id sortable" data-col="id">Bug <span class="sort-indicator"></span></th>
           <th>Summary</th>
           <th class="sortable" data-col="component">Component <span class="sort-indicator"></span></th>
           <th class="sortable" data-col="_specStatus">Spec status <span class="sort-indicator"></span></th>
           <th class="sortable" data-col="_specClosedAt">Spec date <span class="sort-indicator"></span></th>
-          <th>Type</th>
           <th class="sortable" data-col="priority">Pri <span class="sort-indicator"></span></th>
           <th class="sortable" data-col="last_change_time">Updated <span class="sort-indicator"></span></th>
           <th title="Private notes (stored in your browser)">Notes</th>
@@ -775,15 +778,15 @@ function render() {
     const cls = specClass(b);
     const updated = b.last_change_time ? b.last_change_time.slice(0,10) : '';
     const note = getNote(b.id);
-    const noteTitle = note ? esc(note.length > 80 ? note.slice(0,80) + '…' : note) : 'Add note';
+    const isPlanning = getInPlanning(b.id);
+    const noteTitle = isPlanning ? 'In Planning — click to edit' : note ? esc(note.length > 80 ? note.slice(0,80) + '…' : note) : 'Add note / set planning status';
     return \`<tr class="status-\${cls}">
-      <td class="status-bar"><span class="status-stripe"></span></td>
-      <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${statusBadge(b) || grabBadge(b)}</td>
+      <td class="status-bar td-pin"><span class="status-stripe"></span></td>
+      <td class="td-id"><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${statusBadge(b) || grabBadge(b)}</td>
       <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a>\${getLabel(b.id) ? \`<span class="label-tag" data-labelval="\${esc(getLabel(b.id))}" title="Filter by this label">\${esc(getLabel(b.id))}</span>\` : ''}</div></td>
       <td><span class="comp-badge" title="\${esc(b.component)}">\${esc(b.component.replace(/^DOM: /,''))}</span></td>
       <td>\${specBadge(b)}\${spBadge(b) ? \`<br>\${spBadge(b)}\` : ''}</td>
       <td class="date-cell">\${specDateCell(b)}</td>
-      <td>\${typeBadge(b)}</td>
       <td class="pri-cell \${priClass(b.priority)}">\${b.priority||'—'}</td>
       <td class="date-cell">\${updated}</td>
       <td style="text-align:center"><button class="note-btn\${note?' has-note':''}" data-bugid="\${b.id}" data-summary="\${esc(b.summary)}" title="\${noteTitle}">\${note ? '✎' : '·'}</button></td>
