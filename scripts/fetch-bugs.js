@@ -356,7 +356,6 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
 .grab-badge.gsb{background:#2563eb;color:#fff}
 .grab-badge.feature{background:#0d9488;color:#fff}
 .grab-badge.webcompat{background:#dc2626;color:#fff}
-.grab-badge.avail{background:#ea8c33;color:#fff}
 col.col-note{width:40px}
 .note-btn{background:none;border:none;cursor:pointer;padding:4px;border-radius:4px;color:var(--text-faint);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;margin:auto}
 .note-btn:hover,.note-btn:focus{color:var(--accent);background:var(--accent-dim);outline:none}
@@ -399,8 +398,10 @@ col.col-note{width:40px}
 .sp-badge{font-size:10px;font-weight:600;padding:1px 6px;border-radius:3px;text-decoration:none;white-space:nowrap}
 .sp-positive{background:#e6f7ec;color:#1b7a3e}.sp-negative{background:#fde8e8;color:#8b1a1a}
 .sp-neutral{background:#fff7e0;color:#8b5900}.sp-open{background:var(--surface-alt);color:var(--text-faint);border:1px solid var(--border)}
-/* in-planning indicator */
-.planning-badge{display:inline-block;font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;background:var(--border);color:var(--text-muted);margin-left:5px;vertical-align:middle}
+/* status badges (in planning / in progress) */
+.status-badge{display:inline-block;font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;letter-spacing:.03em}
+.status-badge.planning{background:var(--border);color:var(--text-muted)}
+.status-badge.progress{background:#16a34a;color:#fff}
 @media(max-width:640px){.page-header{padding:16px}.stats-bar,.filter-bar{padding:10px 16px}.filter-sep,.stats-divider{display:none}th,td{padding:0 8px}col.col-comp{width:120px}col.col-type,col.col-updated,col.col-specdate{display:none}}
 </style>
 </head>
@@ -559,6 +560,9 @@ function setLabel(id, v) { try { if (v) localStorage.setItem(labelKey(id), v); e
 function grabOverrideKey(id) { return 'bugGrab_' + id; }
 function getGrabOverride(id) { try { return localStorage.getItem(grabOverrideKey(id)) || ''; } catch(e) { return ''; } }
 function setGrabOverride(id, v) { try { if (v) localStorage.setItem(grabOverrideKey(id), v); else localStorage.removeItem(grabOverrideKey(id)); } catch(e) {} }
+function inPlanningKey(id) { return 'bugPlan_' + id; }
+function getInPlanning(id) { try { return localStorage.getItem(inPlanningKey(id)) === '1'; } catch(e) { return false; } }
+function setInPlanning(id, v) { try { if (v) localStorage.setItem(inPlanningKey(id), '1'); else localStorage.removeItem(inPlanningKey(id)); } catch(e) {} }
 
 // ── assignment staleness ──
 const STALE_MS = 6 * 30 * 24 * 60 * 60 * 1000; // 6 months
@@ -572,15 +576,32 @@ function assignedButStale(b) {
   return isEffectivelyUnassigned(b);
 }
 
+// ── progress / planning status ──
+function isInProgress(b) {
+  if (!b.assigned_to || /nobody@/.test(b.assigned_to)) return false;
+  return !isEffectivelyUnassigned(b); // assigned AND recently active
+}
+// Returns 'planning' | 'progress' | ''
+function workStatus(b) {
+  if (getInPlanning(b.id)) return 'planning';
+  if (isInProgress(b)) return 'progress';
+  return '';
+}
+function statusBadge(b) {
+  const s = workStatus(b);
+  if (s === 'planning') return \`<span class="status-badge planning" title="In Planning — not yet open for external contributors">In Planning</span>\`;
+  if (s === 'progress') return \`<span class="status-badge progress" title="In Progress — assigned to \${esc(b.assigned_to)} with recent activity">In Progress</span>\`;
+  return '';
+}
+
 // ── grab detection ──
 // Returns: 'gfb' | 'gsb' | 'feature' | 'webcompat' | 'manual' | ''
 // gsb = good second bug (defect type — tweaking existing behavior per spec)
 // feature = new feature (enhancement/task type — building something new)
 // webcompat = implementer shipped by others; we haven't
 function grabKind(b) {
-  const override = getGrabOverride(b.id);
-  if (override === 'yes') return 'manual';
-  if (override === 'no') return '';
+  if (workStatus(b)) return ''; // planning or in-progress suppress grab
+  if (getGrabOverride(b.id) === 'no') return ''; // manually suppressed
   if (getLabel(b.id) === 'good-second-bug') return 'gsb';
   const kw = b.keywords || [];
   if (kw.includes('good-first-bug')) return 'gfb';
@@ -600,7 +621,6 @@ function grabBadge(b) {
   if (g === 'gsb')      return \`<span class="grab-badge gsb"      title="Good second bug — spec compliance tweak, adjusting existing behavior">Good 2nd bug</span>\`;
   if (g === 'feature')  return \`<span class="grab-badge feature"  title="New feature — spec done, needs implementing from scratch">New feature</span>\`;
   if (g === 'webcompat')return \`<span class="grab-badge webcompat"title="Potential webcompat win — other browsers shipped this, we haven't">Webcompat win</span>\`;
-  if (g === 'manual')   return \`<span class="grab-badge avail"    title="Manually marked as Up for grabs">Up for grabs ✎</span>\`;
   return '';
 }
 
@@ -672,11 +692,15 @@ function openNotePopup(bugId, summary) {
 <div class="note-bug-title">\${esc(summary)}</div>
 <label class="note-field-label" for="labelInput">Label (group)</label>
 <input type="text" id="labelInput" placeholder="e.g. HTML Patching" value="\${esc(getLabel(bugId))}">
-<label class="note-field-label" for="grabOverrideSelect">Up for grabs</label>
+<label class="note-field-label" for="inPlanningSelect">Planning status</label>
+<select id="inPlanningSelect">
+  <option value="">Available / auto-detected</option>
+  <option value="1">In Planning (hide from ready list)</option>
+</select>
+<label class="note-field-label" for="grabOverrideSelect">Override ready list</label>
 <select id="grabOverrideSelect">
   <option value="">Auto</option>
-  <option value="yes">Yes</option>
-  <option value="no">No</option>
+  <option value="no">Exclude (not ready despite appearances)</option>
 </select>
 <label class="note-field-label" for="noteText">Note</label>
 <textarea id="noteText" placeholder="Add your note here…">\${esc(getNote(bugId))}</textarea>
@@ -687,6 +711,7 @@ function openNotePopup(bugId, summary) {
   popup.onclick = e => e.stopPropagation();
   document.body.appendChild(overlay);
   document.body.appendChild(popup);
+  document.getElementById('inPlanningSelect').value = getInPlanning(bugId) ? '1' : '';
   document.getElementById('grabOverrideSelect').value = getGrabOverride(bugId);
   document.getElementById('noteSaveBtn').onclick = saveNotePopup;
   document.getElementById('noteClearBtn').onclick = () => { document.getElementById('noteText').value = ''; saveNotePopup(); };
@@ -697,9 +722,11 @@ function saveNotePopup() {
   const text = (document.getElementById('noteText')?.value || '').trim();
   const label = (document.getElementById('labelInput')?.value || '').trim();
   const grabOv = document.getElementById('grabOverrideSelect')?.value || '';
+  const planning = document.getElementById('inPlanningSelect')?.value === '1';
   setNote(notePopupBugId, text);
   setLabel(notePopupBugId, label);
   setGrabOverride(notePopupBugId, grabOv);
+  setInPlanning(notePopupBugId, planning);
   closeNotePopup();
   updateLabelFilterUI();
   render();
@@ -751,7 +778,7 @@ function render() {
     const noteTitle = note ? esc(note.length > 80 ? note.slice(0,80) + '…' : note) : 'Add note';
     return \`<tr class="status-\${cls}">
       <td class="status-bar"><span class="status-stripe"></span></td>
-      <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${grabBadge(b)}</td>
+      <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${statusBadge(b) || grabBadge(b)}</td>
       <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a>\${getLabel(b.id) ? \`<span class="label-tag" data-labelval="\${esc(getLabel(b.id))}" title="Filter by this label">\${esc(getLabel(b.id))}</span>\` : ''}</div></td>
       <td><span class="comp-badge" title="\${esc(b.component)}">\${esc(b.component.replace(/^DOM: /,''))}</span></td>
       <td>\${specBadge(b)}\${spBadge(b) ? \`<br>\${spBadge(b)}\` : ''}</td>
