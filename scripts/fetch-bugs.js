@@ -352,7 +352,11 @@ tr:nth-child(even):hover td{background:var(--surface-alt)}
 .date-cell{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .date-cell .activity{display:block;font-size:10px;color:var(--accent);opacity:.85}
 .grab-badge{display:inline-block;font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;letter-spacing:.03em}
-.grab-badge.gfb{background:#9333ea;color:#fff}.grab-badge.avail{background:#ea8c33;color:#fff}
+.grab-badge.gfb{background:#9333ea;color:#fff}
+.grab-badge.gsb{background:#2563eb;color:#fff}
+.grab-badge.feature{background:#0d9488;color:#fff}
+.grab-badge.webcompat{background:#dc2626;color:#fff}
+.grab-badge.avail{background:#ea8c33;color:#fff}
 col.col-note{width:40px}
 .note-btn{background:none;border:none;cursor:pointer;padding:4px;border-radius:4px;color:var(--text-faint);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;margin:auto}
 .note-btn:hover,.note-btn:focus{color:var(--accent);background:var(--accent-dim);outline:none}
@@ -569,21 +573,34 @@ function assignedButStale(b) {
 }
 
 // ── grab detection ──
+// Returns: 'gfb' | 'gsb' | 'feature' | 'webcompat' | 'manual' | ''
+// gsb = good second bug (defect type — tweaking existing behavior per spec)
+// feature = new feature (enhancement/task type — building something new)
+// webcompat = implementer shipped by others; we haven't
 function grabKind(b) {
   const override = getGrabOverride(b.id);
   if (override === 'yes') return 'manual';
   if (override === 'no') return '';
-  if (Array.isArray(b.keywords) && b.keywords.includes('good-first-bug')) return 'gfb';
-  const specDone = b._specStatus === 'merged' || b._specStatus === 'closed' || b._specStatus === 'pr-closed';
-  if (specDone && isEffectivelyUnassigned(b)) return 'avail';
-  if (b._implementerShipped && isEffectivelyUnassigned(b)) return 'avail';
+  if (getLabel(b.id) === 'good-second-bug') return 'gsb';
+  const kw = b.keywords || [];
+  if (kw.includes('good-first-bug')) return 'gfb';
+  if (kw.includes('good-second-bug')) return 'gsb';
+  const specDone = ['merged','closed','pr-closed'].includes(b._specStatus);
+  const unassigned = isEffectivelyUnassigned(b);
+  if (b._implementerShipped && unassigned) return 'webcompat';
+  if (specDone && unassigned) {
+    const t = (b.type || '').toLowerCase();
+    return (t.includes('enhancement') || t.includes('task')) ? 'feature' : 'gsb';
+  }
   return '';
 }
 function grabBadge(b) {
   const g = grabKind(b);
-  if (g === 'gfb') return \`<span class="grab-badge gfb" title="Marked good-first-bug in Bugzilla">Good first bug</span>\`;
-  if (g === 'avail') return \`<span class="grab-badge avail" title="Spec done, unassigned — ready to grab">Up for grabs</span>\`;
-  if (g === 'manual') return \`<span class="grab-badge avail" title="Manually marked as Up for grabs">Up for grabs ✎</span>\`;
+  if (g === 'gfb')      return \`<span class="grab-badge gfb"      title="Good first bug (Bugzilla keyword)">Good first bug</span>\`;
+  if (g === 'gsb')      return \`<span class="grab-badge gsb"      title="Good second bug — spec compliance tweak, adjusting existing behavior">Good 2nd bug</span>\`;
+  if (g === 'feature')  return \`<span class="grab-badge feature"  title="New feature — spec done, needs implementing from scratch">New feature</span>\`;
+  if (g === 'webcompat')return \`<span class="grab-badge webcompat"title="Potential webcompat win — other browsers shipped this, we haven't">Webcompat win</span>\`;
+  if (g === 'manual')   return \`<span class="grab-badge avail"    title="Manually marked as Up for grabs">Up for grabs ✎</span>\`;
   return '';
 }
 
