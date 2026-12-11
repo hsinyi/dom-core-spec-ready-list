@@ -222,7 +222,9 @@ async function checkGhLink(url) {
       : (d.state === 'closed' ? 'closed' : 'open');
     const closedAt = isPr ? (d.merged_at || d.closed_at || '') : (d.closed_at || '');
     const updatedAt = d.updated_at || '';
-    return cache(url, { status, title: d.title || '', closedAt, updatedAt });
+    const labels = !isPr ? (d.labels || []).map(l => l.name) : [];
+    const implementerShipped = labels.some(l => /implementer.?shipped/i.test(l));
+    return cache(url, { status, title: d.title || '', closedAt, updatedAt, implementerShipped });
   } catch (e) {
     return cache(url, { status: 'error', title: '' });
   }
@@ -264,6 +266,9 @@ function generateHtml(bugs, updatedAt) {
     _specClosedAt: b._specClosedAt || '',
     _specUpdatedAt: b._specUpdatedAt || '',
     _firefoxNightly: b._firefoxNightly || '',
+    _implementerShipped: b._implementerShipped || false,
+    _standardsPosition: b._standardsPosition || '',
+    _standardsPositionUrl: b._standardsPositionUrl || '',
     keywords: Array.isArray(b.keywords) ? b.keywords : [],
   }))).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 
@@ -365,6 +370,33 @@ col.col-note{width:40px}
 .empty-msg{padding:60px 28px;text-align:center;color:var(--text-muted)}
 .page-footer{padding:16px 28px;border-top:1px solid var(--border);font-size:12px;color:var(--text-faint)}
 .page-footer a{color:var(--text-muted)}.page-footer a:hover{color:var(--accent)}
+/* tabs */
+.tab-bar{background:var(--surface);border-bottom:2px solid var(--border);padding:0 28px;display:flex;gap:0}
+.tab-btn{font-family:var(--font-body);font-size:13px;font-weight:500;padding:10px 18px;border:none;border-bottom:2px solid transparent;background:none;color:var(--text-muted);cursor:pointer;transition:all .15s;margin-bottom:-2px}
+.tab-btn:hover{color:var(--text)}.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-panel{display:none}.tab-panel.active{display:block}
+/* ready tab */
+.ready-groups{padding:20px 28px;display:flex;flex-direction:column;gap:28px}
+.ready-group-header{display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:default}
+.ready-group-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.ready-group-title{font-family:var(--font-mono);font-size:13px;font-weight:600;letter-spacing:.03em;color:var(--text)}
+.ready-group-count{font-size:11px;color:var(--text-faint);font-family:var(--font-mono)}
+.ready-group-toggle{font-size:11px;color:var(--text-faint);margin-left:auto;cursor:pointer;user-select:none}
+.ready-group.collapsed .ready-cards{display:none}
+.ready-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.ready-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:7px;transition:border-color .15s,box-shadow .15s}
+.ready-card:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.ready-card-top{display:flex;align-items:center;gap:5px}
+.ready-card-id{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--accent)}
+.ready-card-summary{font-size:13px;font-weight:500;color:var(--text);line-height:1.4}
+.ready-card-summary a{color:inherit}.ready-card-summary a:hover{color:var(--accent);text-decoration:underline}
+.ready-card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* standards position badges */
+.sp-badge{font-size:10px;font-weight:600;padding:1px 6px;border-radius:3px;text-decoration:none;white-space:nowrap}
+.sp-positive{background:#e6f7ec;color:#1b7a3e}.sp-negative{background:#fde8e8;color:#8b1a1a}
+.sp-neutral{background:#fff7e0;color:#8b5900}.sp-open{background:var(--surface-alt);color:var(--text-faint);border:1px solid var(--border)}
+/* in-planning indicator */
+.planning-badge{display:inline-block;font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;background:var(--border);color:var(--text-muted);margin-left:5px;vertical-align:middle}
 @media(max-width:640px){.page-header{padding:16px}.stats-bar,.filter-bar{padding:10px 16px}.filter-sep,.stats-divider{display:none}th,td{padding:0 8px}col.col-comp{width:120px}col.col-type,col.col-updated,col.col-specdate{display:none}}
 </style>
 </head>
@@ -542,17 +574,33 @@ function grabBadge(b) {
   return '';
 }
 
+// ── standards position badge ──
+function spBadge(b) {
+  const p = b._standardsPosition;
+  const u = b._standardsPositionUrl;
+  if (!u) return '';
+  const cfg = {
+    positive: ['sp-positive', 'SP ✓', 'Standards Position: Positive'],
+    neutral:  ['sp-neutral',  'SP ~', 'Standards Position: Neutral'],
+    negative: ['sp-negative', 'SP ✗', 'Standards Position: Negative'],
+    defer:    ['sp-open',     'SP defer', 'Standards Position: Defer'],
+    open:     ['sp-open',     'SP open', 'Standards Position: Open (pending)'],
+  }[p] || ['sp-open', 'SP ?', 'Standards Position: unknown'];
+  return \`<a href="\${u}" target="_blank" rel="noopener" class="sp-badge \${cfg[0]}" title="\${cfg[2]}">\${cfg[1]}</a>\`;
+}
+
 // ── spec date cell (closed + recent activity) ──
 function specDateCell(b) {
   const closed = b._specClosedAt ? b._specClosedAt.slice(0,10) : '';
   if (!closed) return '';
   const updated = b._specUpdatedAt ? b._specUpdatedAt.slice(0,10) : '';
+  const shipped = b._implementerShipped ? \`<span class="activity" title="WHATWG issue has 'implementer shipped' label — other browsers shipped this, potential webcompat win">⚑ impl. shipped</span>\` : '';
   const showActivity = updated && updated > closed;
-  if (!showActivity) return closed;
+  if (!showActivity) return closed + shipped;
   const closedYear = closed.slice(0,4), updatedYear = updated.slice(0,4);
   const stale = Number(updatedYear) - Number(closedYear) >= 1;
-  if (!stale) return closed;
-  return \`\${closed}<span class="activity" title="GitHub issue last active \${updated} — may reflect recent real-world impact">↻ \${updated}</span>\`;
+  if (!stale) return closed + shipped;
+  return \`\${closed}<span class="activity" title="GitHub issue last active \${updated} — may reflect recent real-world impact">↻ \${updated}</span>\${shipped}\`;
 }
 
 // ── notes (localStorage) ──
@@ -671,7 +719,7 @@ function render() {
       <td><a class="bug-id" href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${b.id}</a>\${shippedBadge(b)}\${grabBadge(b)}</td>
       <td class="summary-cell"><div class="summary-inner"><a href="https://bugzilla.mozilla.org/show_bug.cgi?id=\${b.id}" target="_blank" rel="noopener">\${esc(b.summary)}</a>\${getLabel(b.id) ? \`<span class="label-tag" data-labelval="\${esc(getLabel(b.id))}" title="Filter by this label">\${esc(getLabel(b.id))}</span>\` : ''}</div></td>
       <td><span class="comp-badge" title="\${esc(b.component)}">\${esc(b.component.replace(/^DOM: /,''))}</span></td>
-      <td>\${specBadge(b)}</td>
+      <td>\${specBadge(b)}\${spBadge(b) ? \`<br>\${spBadge(b)}\` : ''}</td>
       <td class="date-cell">\${specDateCell(b)}</td>
       <td>\${typeBadge(b)}</td>
       <td class="pri-cell \${priClass(b.priority)}">\${b.priority||'—'}</td>
@@ -852,25 +900,29 @@ async function main() {
   let ghDone = 0;
   await runPool([...allLinks.values()], 8, async (link) => {
     const result = await checkGhLink(link.url);
-    link.ghStatus  = result.status;
-    link.ghTitle   = result.title;
-    link.closedAt  = result.closedAt;
-    link.updatedAt = result.updatedAt || '';
+    link.ghStatus           = result.status;
+    link.ghTitle            = result.title;
+    link.closedAt           = result.closedAt;
+    link.updatedAt          = result.updatedAt || '';
+    link.implementerShipped = result.implementerShipped || false;
     log(`\r  ${++ghDone}/${allLinks.size} done`);
   });
   logln();
 
   // Annotate bugs
   for (const bug of rawBugs) {
-    bug._specStatus    = 'none';
-    bug._specTitle     = '';
-    bug._specUrl       = '';
-    bug._specClosedAt  = '';
-    bug._specUpdatedAt = '';
+    bug._specStatus         = 'none';
+    bug._specTitle          = '';
+    bug._specUrl            = '';
+    bug._specClosedAt       = '';
+    bug._specUpdatedAt      = '';
+    bug._implementerShipped = false;
     bug._firefoxNightly = bug.cf_status_firefox_nightly || '';
     for (const link of extractGhLinks(bug.see_also)) {
       const l = allLinks.get(link.url);
-      if (l && rankStatus(l.ghStatus) > rankStatus(bug._specStatus)) {
+      if (!l) continue;
+      if (l.implementerShipped) bug._implementerShipped = true;
+      if (rankStatus(l.ghStatus) > rankStatus(bug._specStatus)) {
         bug._specStatus    = l.ghStatus;
         bug._specTitle     = l.ghTitle;
         bug._specUrl       = link.url;
@@ -878,6 +930,58 @@ async function main() {
         bug._specUpdatedAt = l.updatedAt || '';
       }
     }
+  }
+
+  // Phase 5 — Mozilla standards-positions
+  const SP_RE = /https?:\/\/github\.com\/mozilla\/standards-positions\/issues\/(\d+)/i;
+  const spLinks = new Map();
+  for (const bug of rawBugs) {
+    const urls = [...(bug.see_also || [])];
+    if (bug.url) urls.push(bug.url);
+    for (const u of urls) {
+      if (SP_RE.test(u) && !spLinks.has(u)) spLinks.set(u, u);
+    }
+  }
+  if (spLinks.size) {
+    logln(`\nPhase 5 — checking ${spLinks.size} standards-positions links`);
+    const spHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'dom-spec-gap-tracker', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (GH_TOKEN) spHeaders['Authorization'] = `Bearer ${GH_TOKEN}`;
+    const spResults = new Map();
+    await runPool([...spLinks.keys()], 4, async (u) => {
+      const m = SP_RE.exec(u);
+      if (!m) return;
+      try {
+        const r = await timedFetch(`https://api.github.com/repos/mozilla/standards-positions/issues/${m[1]}`, { headers: spHeaders }, 12000);
+        if (!r.ok) { spResults.set(u, { position: '', spUrl: u }); return; }
+        const d = await r.json();
+        const lbls = (d.labels || []).map(l => l.name.toLowerCase());
+        let position = d.state === 'open' ? 'open' : '';
+        for (const l of lbls) {
+          if (l.includes('positive') && !l.includes('non')) { position = 'positive'; break; }
+          if (l.includes('neutral')) { position = 'neutral'; break; }
+          if (l.includes('negative') || l.includes('harmful')) { position = 'negative'; break; }
+          if (l.includes('defer')) { position = 'defer'; break; }
+        }
+        spResults.set(u, { position, spUrl: u });
+      } catch(e) { spResults.set(u, { position: '', spUrl: u }); }
+    });
+    for (const bug of rawBugs) {
+      bug._standardsPosition = '';
+      bug._standardsPositionUrl = '';
+      const urls = [...(bug.see_also || [])];
+      if (bug.url) urls.push(bug.url);
+      for (const u of urls) {
+        if (spResults.has(u)) {
+          const sp = spResults.get(u);
+          bug._standardsPosition = sp.position;
+          bug._standardsPositionUrl = u;
+          break;
+        }
+      }
+    }
+    logln(' done');
+  } else {
+    for (const bug of rawBugs) { bug._standardsPosition = ''; bug._standardsPositionUrl = ''; }
   }
 
   // Exclude wpt-sync bot bugs
