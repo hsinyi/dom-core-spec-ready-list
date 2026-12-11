@@ -556,6 +556,18 @@ function grabOverrideKey(id) { return 'bugGrab_' + id; }
 function getGrabOverride(id) { try { return localStorage.getItem(grabOverrideKey(id)) || ''; } catch(e) { return ''; } }
 function setGrabOverride(id, v) { try { if (v) localStorage.setItem(grabOverrideKey(id), v); else localStorage.removeItem(grabOverrideKey(id)); } catch(e) {} }
 
+// ── assignment staleness ──
+const STALE_MS = 6 * 30 * 24 * 60 * 60 * 1000; // 6 months
+function isEffectivelyUnassigned(b) {
+  if (!b.assigned_to || /nobody@/.test(b.assigned_to)) return true;
+  if (!b.last_change_time) return false;
+  return Date.now() - new Date(b.last_change_time).getTime() > STALE_MS;
+}
+function assignedButStale(b) {
+  if (!b.assigned_to || /nobody@/.test(b.assigned_to)) return false;
+  return isEffectivelyUnassigned(b);
+}
+
 // ── grab detection ──
 function grabKind(b) {
   const override = getGrabOverride(b.id);
@@ -563,7 +575,8 @@ function grabKind(b) {
   if (override === 'no') return '';
   if (Array.isArray(b.keywords) && b.keywords.includes('good-first-bug')) return 'gfb';
   const specDone = b._specStatus === 'merged' || b._specStatus === 'closed' || b._specStatus === 'pr-closed';
-  if (specDone && (b.assigned_to || '').includes('nobody')) return 'avail';
+  if (specDone && isEffectivelyUnassigned(b)) return 'avail';
+  if (b._implementerShipped && isEffectivelyUnassigned(b)) return 'avail';
   return '';
 }
 function grabBadge(b) {
@@ -594,7 +607,12 @@ function specDateCell(b) {
   const closed = b._specClosedAt ? b._specClosedAt.slice(0,10) : '';
   if (!closed) return '';
   const updated = b._specUpdatedAt ? b._specUpdatedAt.slice(0,10) : '';
-  const shipped = b._implementerShipped ? \`<span class="activity" title="WHATWG issue has 'implementer shipped' label — other browsers shipped this, potential webcompat win">⚑ impl. shipped</span>\` : '';
+  const shippedTip = b._implementerShipped
+    ? (assignedButStale(b)
+        ? \`Other browsers shipped; assigned to \${esc(b.assigned_to)} but no activity for 6+ months — effectively open\`
+        : \`Other browsers shipped this — potential webcompat win\`)
+    : '';
+  const shipped = b._implementerShipped && isEffectivelyUnassigned(b) ? \`<span class="activity" title="\${shippedTip}">⚑ impl. shipped</span>\` : '';
   const showActivity = updated && updated > closed;
   if (!showActivity) return closed + shipped;
   const closedYear = closed.slice(0,4), updatedYear = updated.slice(0,4);
